@@ -1,0 +1,599 @@
+<ng-template #icon let-name>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons[name]" /></svg>
+</ng-template>
+
+@if (error()) { <p class="alert" role="alert">Something went wrong: {{ error() }}</p> }
+@if (toast()) { <p class="toast" role="status">{{ toast() }}</p> }
+
+<ng-template #celebrate>
+  <section class="gd-celebrate" aria-label="All scenarios completed">
+    <span class="confetti" aria-hidden="true">@for (n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; track n) { <i [style.--i]="n"></i> }</span>
+    <h2>All three problems explored</h2>
+    <ul>@for (x of scenarios; track x.id) { <li><b>{{ x.title }}.</b> {{ guides[x.id].solved }}</li> }</ul>
+    <p class="muted">Every step was confirmed from saved events, not from clicks.</p>
+    <button class="primary big" (click)="openDashboard()">Explore Full Dashboard</button>
+  </section>
+</ng-template>
+
+@if (ui().screen === 'intro') {
+  <app-intro [ready]="ready() && loaded()" [localMode]="localMode" [status]="status()" [unlocked]="allDone() && loaded()"
+    (scenario)="begin($event)" (explore)="showScreen('choose')" (dashboard)="openDashboard()" />
+} @else if (!ready() || !loaded()) {
+  <main class="gd-boot" role="status">
+    <img src="logo.svg" alt="" width="48" height="48">
+    <p>Setting up your demo workspace…</p>
+  </main>
+} @else if (ui().screen === 'choose') {
+  <main class="gd-choose">
+    <header class="gd-bar">
+      <span class="brand"><img src="logo.svg" alt="" width="30" height="30"> SwiftRoute</span>
+      <span class="spacer"></span>
+      <button class="secondary" (click)="showScreen('intro')">Overview</button>
+    </header>
+    <h1>Which delivery problem would you like to solve today?</h1>
+    <p class="muted">Choose in any order. Each follows one delivery, one person at a time.</p>
+    <div class="gd-progress" role="status">
+      <b>{{ doneCount() }} of {{ scenarios.length }} scenarios completed</b>
+      <span class="gd-dots" aria-hidden="true">@for (x of scenarios; track x.id) { <i [class.on]="status()[x.id] === 'complete'"></i> }</span>
+    </div>
+    @if (allDone()) { <ng-container *ngTemplateOutlet="celebrate" /> }
+    <div class="gd-picks">
+      @for (x of scenarios; track x.id) {
+        <article class="gd-pick {{ x.id }}" [class.complete]="status()[x.id] === 'complete'">
+          <span class="gd-badge {{ status()[x.id] }}">
+            {{ status()[x.id] === 'complete' ? '✓ Completed' : status()[x.id] === 'progress' ? 'In progress' : 'Not started' }}</span>
+          <span class="gd-art"><ng-container *ngTemplateOutlet="icon; context: { $implicit: x.icon }" /></span>
+          <h2>{{ x.title }}</h2>
+          <p><b>{{ x.question }}</b></p>
+          <p class="muted">{{ guides[x.id].pitch }}</p>
+          <button [class]="status()[x.id] === 'complete' ? 'secondary big' : 'primary big'" (click)="begin(x.id)">
+            {{ status()[x.id] === 'complete' ? 'Review outcome' : status()[x.id] === 'progress' ? 'Continue' : 'Start this scenario' }}</button>
+        </article>
+      }
+    </div>
+    <button class="gd-reset" (click)="reset()">Reset demo</button>
+  </main>
+} @else if (ui().screen === 'guide') {
+  @let v = view();
+  <main class="gd">
+    <header class="gd-bar">
+      <span class="brand"><img src="logo.svg" alt="" width="30" height="30"> SwiftRoute</span>
+      <span class="chip">{{ localMode ? 'Local demo: sync simulated' : 'Live Firebase sync' }}</span>
+      <span class="chip" [class.warn]="offline() || !browserOnline()" role="status">
+        {{ !browserOnline() ? 'Browser offline' : offline() ? 'Driver disconnected' : 'Online' }}</span>
+      <span class="spacer"></span>
+      <button class="secondary" (click)="showScreen('choose')">All scenarios</button>
+    </header>
+
+    @switch (ui().phase === 'done' && v.done.includes(false) ? 'steps' : ui().phase) {
+      @case ('brief') {
+        <section class="gd-brief rise">
+          <h1>{{ v.s.title }}</h1>
+          <p class="gd-lead">{{ v.s.question }}</p>
+          <div class="gd-scene scene-{{ v.s.id }}" aria-hidden="true">
+            <span class="road"></span>
+            <span class="truck"><ng-container *ngTemplateOutlet="icon; context: { $implicit: 'truck' }" /></span>
+            <span class="house"><ng-container *ngTemplateOutlet="icon; context: { $implicit: 'home' }" /></span>
+            <span class="flag"><ng-container *ngTemplateOutlet="icon; context: { $implicit: v.s.icon }" /></span>
+          </div>
+          <p class="gd-cap">{{ v.g.scene }}</p>
+          <ul class="gd-asks">
+            @for (a of v.g.asks; track a; let i = $index) {
+              <li><b>{{ askers[i] }}</b>“{{ a }}”</li>
+            }
+          </ul>
+          @if (v.s.id === 'delayed') {
+            <div class="gd-vs">
+              <p><b>Manual monitoring</b>Someone has to remember to compare every promised time with the clock.</p>
+              <p class="on"><b>SwiftRoute</b>The deadline is checked automatically and the delay appears with no one reporting it.</p>
+            </div>
+          }
+          <p class="muted">Delivery {{ v.s.delivery }} · {{ v.g.steps.length }} short steps</p>
+          <div class="gd-actions">
+            <button class="primary big" (click)="enter(0)">Start the scenario</button>
+            <button class="secondary" (click)="showScreen('choose')">Back</button>
+          </div>
+        </section>
+      }
+
+      @case ('steps') {
+        @let cur = v.cur;
+        @let c = v.cases[cur.role];
+        <div class="gd-prog">
+          <ol class="gd-pips" aria-label="Scenario progress">
+            @for (st of v.g.steps; track st.title; let n = $index) {
+              <li [class.done]="v.done[n]" [class.now]="n === v.step" [attr.title]="st.title"></li>
+            }
+          </ol>
+          <small>Step {{ v.step + 1 }} of {{ v.g.steps.length }} · {{ v.s.title }}</small>
+        </div>
+
+        <div class="gd-roles" aria-label="Who is involved">
+          @for (r of ['driver', 'office', 'customer']; track r; let i = $index) {
+            @if (i > 0) { <span class="gd-link" [class.flow]="flowing()[i - 1]" [class.cut]="i === 1 && offline()"></span> }
+            <span class="gd-node {{ r }}" [class.on]="cur.role === r">
+              <span class="badge-icon"><ng-container *ngTemplateOutlet="icon; context: { $implicit: role($any(r)).icon }" /></span>
+              {{ role($any(r)).label }}
+            </span>
+          }
+        </div>
+
+        @for (k of [v.step]; track k) {
+          <article class="gd-stage {{ cur.role }}">
+            <p class="gd-who"><b>{{ role(cur.role).label }}</b> · {{ role(cur.role).promise }}</p>
+            <h2 class="gd-h">{{ v.step + 1 }}. {{ cur.title }}</h2>
+            <p class="gd-why">{{ cur.why }}</p>
+
+            <div class="gd-delivery">
+              <b>{{ c.delivery.id }}</b>
+              <span>{{ c.delivery.customer }} · {{ c.delivery.city }}</span>
+              @if (cur.role !== 'customer') { <span>Driver {{ c.delivery.driver }}</span> }
+              <span>Promised {{ c.delivery.dueAt | date: 'd MMM, h:mm a' }}</span>
+              <span class="tag {{ c.kind }}">{{ label(c) }}</span>
+            </div>
+
+            @switch (cur.kind) {
+              @case ('report') {
+                @let sent = reportsOf(v.cases.driver).length > 0;
+                <div class="gd-do">
+                  <button class="primary big" [disabled]="sent" (click)="submitReport('Customer unavailable')">
+                    {{ sent ? 'Reported: Customer unavailable' : 'Customer unavailable' }}</button>
+                </div>
+                @if (sent) {
+                  <div class="gd-pipe" [class.arrived]="v.done[0]">
+                    <span>Driver</span><span class="rail"><i class="pkt"></i></span><span>Operations</span>
+                  </div>
+                  <p class="gd-state">
+                    {{ v.done[0] ? 'Arrived in Operations.' : reportPending(v.cases.driver) ? 'Saved on this device. Waiting to send…' : 'Sending to Operations…' }}
+                    <span class="tag delayed">Unverified driver report</span></p>
+                }
+              }
+              @case ('assign') {
+                <div class="gd-do">
+                  <label>Operations owner
+                    <select #owner>
+                      @for (x of staff; track x) { <option [selected]="x === c.owner">{{ x }}</option> }
+                    </select></label>
+                  <button class="primary big" [disabled]="!!c.owner"
+                    (click)="act('office', 'owned', c.delivery.id, { owner: owner.value }, 'Owner assigned.')">
+                    {{ c.owner ? 'Assigned' : 'Assign' }}</button>
+                </div>
+                @if (c.owner) { <p class="gd-state">Owner: <b>{{ c.owner }}</b></p> }
+              }
+              @case ('plan') {
+                <p class="banner"><b>Suggested: {{ c.recommended }}</b>
+                  <small class="basis">A fixed rule, not AI: {{ ruleBasis(c) }}.</small></p>
+                <div class="gd-do">
+                  <label>Next step
+                    <input type="text" [value]="guidedAction(v.s.id)" readonly aria-label="Required action for this scenario"></label>
+                  <button class="primary big" [disabled]="!c.owner || !c.attemptId || c.action === guidedAction(v.s.id) || c.kind === 'closed'"
+                    (click)="saveGuidedPlan()">
+                    {{ c.action === guidedAction(v.s.id) ? 'Saved' : c.action ? 'Correct next step' : 'Save next step' }}</button>
+                </div>
+                @if (!c.attemptId) { <small class="why">Waiting for the case to be recorded…</small> }
+                @if (c.action && c.action !== guidedAction(v.s.id)) {
+                  <p class="gd-state">The previous plan does not fit this scenario. Correct the next step, then publish a new customer update.</p>
+                }
+                @if (v.s.id === 'failed') {
+                  <details>
+                    <summary>How other delivery problems are handled</summary>
+                    <dl>
+                      @for (rule of reasonRules; track rule[0]) {
+                        <dt>{{ rule[0] }}</dt><dd>{{ rule[1].action }} ({{ rule[1].priority }} priority)</dd>
+                      }
+                    </dl>
+                    <small class="muted">These are recommendations available in the full dashboard, not separate guided journeys.</small>
+                  </details>
+                }
+              }
+              @case ('publish') {
+                <label>Message the customer will see
+                  <textarea #message rows="3" maxlength="400" [value]="c.message || c.draft"></textarea></label>
+                <div class="gd-do">
+                  <button class="primary big" [disabled]="!c.action || !!c.message"
+                    (click)="act('office', 'informed', c.delivery.id,
+                      { message: message.value.trim() || c.draft, attemptId: c.attemptId, planId: c.planId }, 'Update published to the customer page.')">
+                    {{ c.message ? 'Published' : 'Publish to customer' }}</button>
+                </div>
+                @if (c.message) {
+                  <p class="gd-state"><span class="chip">Published</span>
+                    <span class="chip warn">Seen by customer: {{ c.seen ? 'yes' : 'not yet' }}</span></p>
+                }
+              }
+              @case ('confirm') {
+                <div class="gd-phone">
+                  <p class="muted">Your delivery {{ c.delivery.id }}</p>
+                  @if (c.message) {
+                    <p class="gd-msg">{{ c.message }}</p>
+                    <p><b>Next:</b> {{ c.action }}</p>
+                    <button class="primary big" [disabled]="c.confirmed"
+                      (click)="act('customer', 'confirmed', c.delivery.id, { attemptId: c.attemptId, planId: c.planId }, 'Redelivery confirmed.')">
+                      {{ c.confirmed ? 'Redelivery confirmed' : 'Confirm redelivery' }}</button>
+                  } @else {
+                    <p class="gd-state">The update is on its way…</p>
+                  }
+                </div>
+              }
+              @case ('cleared') {
+                <div class="gd-phone">
+                  <p class="gd-clear" [class.go]="c.confirmed">
+                    {{ c.confirmed ? 'Cleared for redelivery' : 'Do not reattempt yet' }}</p>
+                  <small class="muted">{{ clearance(c) }}</small>
+                  @if (!c.confirmed) { <p class="gd-state">Waiting for the customer’s confirmation to reach the driver…</p> }
+                </div>
+              }
+              @case ('close') {
+                <div class="gd-do">
+                  <button class="primary big" [disabled]="!!blocker(c, 'Delivered')"
+                    (click)="act('office', 'resolved', c.delivery.id, { outcome: 'Delivered', attemptId: c.attemptId }, 'Outcome recorded: Delivered.')">
+                    {{ c.kind === 'closed' ? 'Recorded: Delivered' : 'Record delivered' }}</button>
+                </div>
+                <small class="muted">Simulated: Operations records the outcome. The app does not verify physical delivery.</small>
+                @if (c.kind !== 'closed' && blocker(c, 'Delivered')) { <small class="why">{{ blocker(c, 'Delivered') }}</small> }
+              }
+              @case ('detect') {
+                @let flagged = hasEvent(c, 'flagged');
+                <div class="gd-clock">
+                  <span class="dial"><i></i></span>
+                  <p>Promised <b>{{ c.delivery.dueAt | date: 'h:mm a' }}</b><br>
+                    Overdue by <b>{{ duration(now() - c.delivery.dueAt) }}</b></p>
+                </div>
+                <p class="gd-state">
+                  {{ flagged ? 'Flagged by SwiftRoute. No one reported it.' : 'Checking deadlines… this takes a few seconds.' }}</p>
+                <dl><dt>Why is it late?</dt><dd><b>Unknown.</b> Nothing has been reported, so the app does not guess.</dd></dl>
+              }
+              @case ('ack') {
+                <div class="gd-phone">
+                  <p class="muted">Your delivery {{ c.delivery.id }}</p>
+                  @if (c.message) {
+                    <p class="gd-msg">{{ c.message }}</p>
+                    <button class="primary big" [disabled]="c.seen"
+                      (click)="act('customer', 'seen', c.delivery.id, { messageId: c.messageId }, 'Acknowledgement recorded.')">
+                      {{ c.seen ? 'Seen' : 'I have seen this' }}</button>
+                    @if (c.seen && !v.ok) { <p class="gd-state">Sending to Operations…</p> }
+                  } @else {
+                    <p class="gd-state">The update is on its way…</p>
+                  }
+                </div>
+              }
+              @case ('disconnect') {
+                <div class="gd-net" [class.off]="offline() || !browserOnline()">
+                  <span class="dot"></span>
+                  <b>{{ !browserOnline() ? 'Browser offline' : offline() ? 'Disconnected from the shared database' : 'Connected to the shared database' }}</b>
+                </div>
+                <div class="gd-do">
+                  <button class="primary big" [disabled]="offline()" (click)="switchConnection()">
+                    {{ offline() ? 'Disconnected' : 'Simulate disconnection' }}</button>
+                </div>
+              }
+              @case ('offreport') {
+                @let sent = reportsOf(v.cases.driver).length > 0;
+                @let off = offline() || !browserOnline();
+                <div class="gd-net" [class.off]="off"><span class="dot"></span>
+                  <b>{{ off ? 'Disconnected from the shared database' : 'Connected to the shared database' }}</b></div>
+                <div class="gd-do">
+                  <button class="primary big" [disabled]="sent || !off" (click)="submitReport('Vehicle or road delay')">
+                    {{ sent ? 'Reported: Vehicle or road delay' : 'Vehicle or road delay' }}</button>
+                </div>
+                @if (!off && !sent) { <small class="why">You are connected. Go back and disconnect first.</small> }
+                @if (sent) {
+                  <div class="gd-two">
+                    <p class="on"><b>This device</b>Saved ✓</p>
+                    <p [class.on]="!reportPending(v.cases.driver)"><b>Shared database</b>
+                      {{ reportPending(v.cases.driver) ? 'Not confirmed yet' : 'Confirmed' }}</p>
+                  </div>
+                }
+              }
+              @case ('absent') {
+                <div class="counter">
+                  <span>On the driver’s device<b>{{ v.onDriver }}</b></span>
+                  <span>Received by Operations<b>{{ v.atOffice }}</b></span>
+                </div>
+                <p class="gd-state">Driver reports visible to Operations for {{ c.delivery.id }}: <b>{{ v.atOffice }}</b></p>
+                @if (!v.ok && !offline()) { <small class="why">The driver is connected, so this cannot be shown. Go back and disconnect.</small> }
+                @if (!v.ok && offline() && !v.onDriver) { <small class="why">Report from the driver first.</small> }
+              }
+              @case ('reconnect') {
+                @let restored = !offline() && browserOnline();
+                @let confirmed = v.onDriver > 0 && !reportPending(v.cases.driver);
+                <div class="gd-net" [class.off]="!restored"><span class="dot"></span>
+                  <b>{{ restored ? 'Connected to the shared database' : 'Disconnected from the shared database' }}</b></div>
+                <div class="gd-do">
+                  <button class="primary big" [disabled]="!offline()" (click)="switchConnection()">
+                    {{ offline() ? 'Reconnect' : 'Reconnected' }}</button>
+                </div>
+                <ol class="gd-sync">
+                  <li class="done">Saved on this device</li>
+                  <li [class.done]="restored">Connection restored</li>
+                  <li [class.done]="confirmed" [class.busy]="restored && !confirmed">
+                    {{ localMode ? 'Shared in local simulation' : 'Confirmed by the shared database' }}</li>
+                </ol>
+              }
+              @case ('verify') {
+                <p class="gd-state">Reports received: <b>{{ v.atOffice }}</b>
+                  {{ v.atOffice === 1 ? '· exactly one, no duplicate' : '· expected exactly one' }}</p>
+                @for (e of v.reports; track e.id) {
+                  <dl class="gd-times">
+                    <dt>Report</dt><dd>{{ e.data['reason'] }} <em>(unverified)</em></dd>
+                    <dt>Made on the driver’s device</dt><dd>{{ e.at | date: 'h:mm:ss a' }}</dd>
+                    <dt>Received by the database</dt>
+                    <dd>{{ e.receivedAt ? (e.receivedAt | date: 'h:mm:ss a') : localMode ? 'Local simulation' : 'Not yet' }}</dd>
+                    <dt>Report to receipt</dt><dd>{{ c.travelMs !== null ? duration(c.travelMs) : 'Not available' }}</dd>
+                  </dl>
+                }
+              }
+            }
+
+            @if (v.ok) {
+              <p class="gd-result" role="status"><span class="tick">✓</span>{{ cur.result }}</p>
+            }
+          </article>
+        }
+
+        <footer class="gd-nav">
+          <button class="secondary" [disabled]="v.step === 0" (click)="enter(v.step - 1)">Back</button>
+          <span class="muted">{{ v.ok ? '' : 'Complete the action to continue.' }}</span>
+          <button class="primary big" [disabled]="!v.ok" (click)="advance()">
+            {{ v.last ? 'See the outcome' : 'Continue' }}</button>
+        </footer>
+      }
+
+      @case ('done') {
+        <section class="gd-done">
+          <span class="gd-check"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons['check']" /></svg></span>
+          <h1>{{ v.s.title }}: done</h1>
+          <div class="gd-grid">
+            <article class="panel"><h3>The problem</h3><p>{{ v.g.problem }}</p></article>
+            <article class="panel"><h3>What you did</h3>
+              <ol class="gd-did">@for (st of v.g.steps; track st.title) { <li>{{ st.title }}</li> }</ol></article>
+            <article class="panel"><h3>Who benefited</h3>
+              <ul>@for (w of v.g.who; track w) { <li>{{ w }}</li> }</ul></article>
+            <article class="panel"><h3>What the software showed</h3><p>{{ v.g.shows }}</p>
+              @if (localMode) { <small class="muted">Local demo mode: sync between roles is simulated in this browser.</small> }</article>
+            <article class="panel measured"><h3>Measured in this run</h3>
+              <dl>@for (m of measured(); track m[0]) { <dt>{{ m[0] }}</dt><dd><b>{{ m[1] }}</b></dd> }</dl></article>
+            <article class="panel"><h3>Expected benefits</h3>
+              <ul>@for (b of v.g.benefits; track b) { <li>{{ b }}</li> }</ul>
+              <small class="muted">Expected, not measured. This demo uses synthetic data.</small></article>
+          </div>
+          @if (allDone()) { <ng-container *ngTemplateOutlet="celebrate" /> }
+          <div class="gd-actions">
+            <button class="primary big" (click)="showScreen('choose')">Try Another Scenario</button>
+            @if (allDone()) { <button class="secondary big" (click)="openDashboard()">Explore Full Dashboard</button> }
+          </div>
+        </section>
+      }
+    }
+  </main>
+} @else if (!allDone()) {
+  <main class="gd-choose">
+    <h1>The full dashboard unlocks after all three scenarios.</h1>
+    <p class="muted">{{ doneCount() }} of {{ scenarios.length }} completed.</p>
+    <button class="primary big" (click)="showScreen('choose')">Choose a scenario</button>
+  </main>
+} @else {
+  <div class="dash">
+    <header class="gd-bar">
+      <span class="brand"><img src="logo.svg" alt="" width="30" height="30"> SwiftRoute</span>
+      <span class="chip">{{ localMode ? 'Local demo: sync simulated' : 'Live Firebase sync' }}</span>
+      <span class="chip" [class.warn]="offline() || !browserOnline()">
+        {{ !browserOnline() ? 'Browser offline' : offline() ? 'Driver disconnected (simulated)' : 'Online' }}</span>
+      <span class="spacer"></span>
+      <button class="secondary" (click)="showScreen('choose')">Scenarios</button>
+      <button class="secondary" (click)="reset()">Reset demo</button>
+    </header>
+
+    <h1>Three cases at a glance</h1>
+    <p class="muted">One case from each scenario. The other 497 synthetic deliveries are kept; open “More deliveries” to search them.</p>
+
+    <div class="dash-cases">
+      @for (k of showcase(); track k.id) {
+        @let kc = k.case;
+        <article class="dash-case {{ k.id }}" [class.active]="detailOpen() && selected() === kc.delivery.id">
+          <p class="dash-kind">{{ k.title }}</p>
+          <h2>{{ kc.delivery.id }} · {{ kc.delivery.customer }}</h2>
+          <span class="tag {{ kc.kind }}">{{ label(kc) }}</span>
+          <dl>
+            <dt>Owner</dt><dd>{{ kc.owner || 'Nobody yet' }}</dd>
+            <dt>Customer</dt><dd>{{ comm(kc) }}</dd>
+            <dt>Outcome</dt><dd>{{ outcomeText(kc) }}</dd>
+          </dl>
+          <button class="secondary" (click)="inspect(kc.delivery.id)">
+            {{ detailOpen() && selected() === kc.delivery.id ? 'Hide details' : 'Show details' }}</button>
+        </article>
+      }
+    </div>
+
+    @if (detailOpen()) {
+      <div class="dash-detail">
+        @let c = current();
+            <section class="panel detail" aria-label="Case details">
+              <div class="title">
+                <h2>{{ c.delivery.id }} · {{ c.delivery.customer }}</h2>
+                <span class="tag {{ c.kind }}">{{ label(c) }}</span>
+              </div>
+              @if (c.kind === 'failed' || c.kind === 'delayed' || c.kind === 'closed') {
+                <ol class="flow track">
+                  <li [class.done]="c.owner">Owner</li><li [class.done]="c.action">Next step</li>
+                  <li [class.done]="c.message">Update sent</li><li [class.done]="c.seen">Seen</li>
+                  <li [class.done]="c.kind === 'closed'">Closed</li>
+                </ol>
+              }
+              @if (c.kind === 'failed' || c.kind === 'delayed' || c.kind === 'silent') {
+                <div class="focus">
+                  <div class="risk"><small>Why it matters</small><b>{{ whyItMatters(c) }}</b></div>
+                  <div><small>Owner</small><b>{{ c.owner || 'Nobody yet' }}</b></div>
+                  <div class="next"><small>Do next</small><b>{{ nextAction(c) }}</b></div>
+                </div>
+              }
+              <div class="split">
+                <div>
+                  <dl>
+                    <dt>What happened</dt><dd>{{ label(c) }}
+                      @if (c.kind === 'silent') { <br><small>A missing update is a warning, not proof of delay.</small> }</dd>
+                    <dt>Why</dt><dd>@if (c.reason) { {{ c.reason }} <em>(driver report, not verified)</em>
+                      @if (c.note) { <br>“{{ c.note }}” } } @else { Unknown }</dd>
+                    <dt>Who owns it</dt><dd>{{ c.owner || 'Nobody yet' }}</dd>
+                    <dt>Customer knows?</dt><dd>{{ c.seen ? 'Seen by customer' : c.message ? 'Update published, not seen' : 'No' }}</dd>
+                    <dt>What happens next</dt><dd>{{ c.action || 'Not decided' }}
+                      @if (c.confirmed) { <br><b>Redelivery confirmed by customer</b> }</dd>
+                    <dt>Promised by</dt><dd>{{ c.delivery.dueAt | date: 'd MMM, h:mm a' }}</dd>
+                    <dt>Driver</dt><dd>{{ c.delivery.driver }} · {{ c.delivery.city }}</dd>
+                    <dt>Last information</dt><dd>{{ ago(c.updatedAt) }}</dd>
+                  </dl>
+                  <h3>History</h3>
+                  <ul class="history">
+                    @for (e of c.history; track e.id) {
+                      <li><time>{{ e.at | date: 'h:mm:ss a' }}</time> {{ eventLabel(e) }}</li>
+                    } @empty { <li class="empty">No activity recorded in this demo yet.</li> }
+                  </ul>
+                </div>
+
+                <div>
+                  @if (c.kind === 'failed' || c.kind === 'delayed') {
+                    <p class="banner"><b>{{ c.priority }} priority.</b> Suggested: {{ c.recommended }}.
+                      <small class="basis">Fixed rule, not AI: {{ ruleBasis(c) }}.</small></p>
+                    <div class="field" role="group" aria-label="Owner"><b>1. Owner</b>
+                      <span><select #owner aria-label="Owner">
+                        @for (x of staff; track x) { <option [selected]="x === c.owner">{{ x }}</option> }
+                      </select>
+                      <button class="primary" (click)="act('office', 'owned', c.delivery.id, { owner: owner.value }, 'Owner assigned.')">Assign</button></span>
+                    </div>
+                    <div class="field" role="group" aria-label="Next step"><b>2. Next step</b>
+                      <span><select #action aria-label="Next step">
+                        @for (a of actions; track a) { <option [selected]="a === (c.action || c.recommended)">{{ a }}</option> }
+                      </select>
+                      <button class="primary" [disabled]="!c.owner || !c.attemptId"
+                        (click)="act('office', 'planned', c.delivery.id, { action: action.value, attemptId: c.attemptId }, 'Next step saved.')">Save</button></span>
+                      @if (!c.owner) { <small class="why">Assign an owner first.</small> }
+                      @else if (!c.attemptId) { <small class="why">Waiting for the delay to be flagged. This takes a few seconds.</small> }
+                    </div>
+                    <div class="field" role="group" aria-label="Customer update"><b>3. Customer update</b>
+                      <textarea #message rows="3" maxlength="400" aria-label="Customer update" [value]="c.message || c.draft"></textarea>
+                      <button class="primary" [disabled]="!c.action || !message.value.trim()"
+                        (click)="act('office', 'informed', c.delivery.id,
+                          { message: message.value.trim(), attemptId: c.attemptId, planId: c.planId }, 'Update published to the customer page.')">
+                        Publish to customer page</button>
+                      @if (!c.action) { <small class="why">Save the next step first.</small> }
+                    </div>
+                    <div class="field" role="group" aria-label="Close case"><b>4. Record the outcome when finished</b>
+                      <small>A record by the office, not independent proof of delivery.</small>
+                      <span>
+                        @for (o of ['Delivered', 'Returned', 'Cancelled']; track o) {
+                          <button class="secondary" [disabled]="!!blocker(c, o)" [title]="blocker(c, o) || 'Record as ' + o"
+                            (click)="act('office', 'resolved', c.delivery.id, { outcome: o, attemptId: c.attemptId }, 'Outcome recorded: ' + o + '.')">Record {{ o.toLowerCase() }}</button>
+                        }
+                      </span>
+                      @for (o of ['Delivered', 'Returned', 'Cancelled']; track o) {
+                        @if (blocker(c, o)) { <small class="why">{{ o }}: {{ blocker(c, o) }}</small> }
+                      }
+                    </div>
+                  } @else if (c.kind === 'silent') {
+                    <p class="banner warn">Contact driver {{ c.delivery.driver }} outside the app, then record the check.</p>
+                    <button class="primary" (click)="act('office', 'checked', c.delivery.id, {}, 'Check recorded.')">Driver contacted, still on the way</button>
+                  } @else if (c.kind === 'closed') {
+                    <p class="banner ok"><b>Office recorded: {{ c.outcome }}.</b> Case closed. Physical delivery or return is not independently verified.</p>
+                  } @else {
+                    <p class="banner">{{ c.kind === 'delivered' ? 'This delivery is complete.' : 'This delivery is on schedule.' }}
+                      No action is needed.</p>
+                  }
+                </div>
+              </div>
+            </section>
+      </div>
+    }
+
+    <details class="dash-more">
+      <summary>More deliveries (search all 500)</summary>
+      <section class="panel queue">
+              <input type="search" placeholder="Search all 500 deliveries" aria-label="Search deliveries"
+                [value]="search()" (input)="search.set($any($event.target).value)">
+              <h2>{{ search() ? 'Search results (up to 10)' : 'Needs attention' }}</h2>
+              <div class="scroll">
+                @for (c of search() ? results() : queue(); track c.delivery.id) {
+                  <button class="row {{ c.kind }}" [class.active]="selected() === c.delivery.id" (click)="open(c.delivery.id)">
+                    <b>{{ c.delivery.id }} <span>{{ c.delivery.customer }}</span></b>
+                    <span class="tag {{ c.kind }}">{{ label(c) }}</span>
+                    <small>{{ c.delivery.city }} · {{ c.owner || 'No owner' }}
+                      @if (c.priority) { · {{ c.priority === 'Check' ? 'Check' : c.priority + ' priority' }} }</small>
+                    @if (whyItMatters(c)) { <small class="risk">{{ whyItMatters(c) }}</small> }
+                    <small class="next">Next: {{ nextAction(c) }}</small>
+                  </button>
+                } @empty {
+                  <p class="empty">{{ search() ? 'No delivery matches. Try an ID, name, city or driver.' : 'All clear. Nothing needs attention.' }}</p>
+                }
+              </div>
+            </section>
+    </details>
+
+    <details class="dash-more">
+      <summary>Detailed metrics</summary>
+      <section class="stats" aria-label="Demo metrics">
+            <div title="Failed or delayed deliveries not yet closed"><b>{{ stats().open }}</b>Open disruptions</div>
+            <div class="bad" title="Open disruptions with no accountable person"><b>{{ stats().unowned }}</b>Without owner</div>
+            <div class="warn" title="No recent update. A warning, not proof of delay."><b>{{ stats().checks }}</b>Need a check</div>
+            <div title="Original report or delay flag, until owner, next step and customer acknowledgement">
+              <b>{{ stats().coordination }}</b>Coordination <small>measured</small></div>
+            <div title="Deadline to flag, only for deadlines passing during this demo. SR-1007 falls due after 2 minutes.">
+              <b>{{ stats().detection }}</b>Delay detection <small>measured</small></div>
+            <div title="Report made to report received, including time offline">
+              <b>{{ stats().travel }}</b>Report transmission <small>measured</small></div>
+          </section>
+    </details>
+
+    <details class="dash-more">
+      <summary>Driver and customer views</summary>
+      <div class="dash-seg">
+        <button [class.active]="roleView() === 'driver'" (click)="roleView.set('driver')">Driver</button>
+        <button [class.active]="roleView() === 'customer'" (click)="roleView.set('customer')">Customer</button>
+      </div>
+      @if (roleView() === 'driver') {
+          <section class="panel phone">
+            <div class="net" [class.off]="offline() || !browserOnline()">
+              <span><b>{{ offline() ? 'Disconnection simulated' : 'No simulated disconnection' }}</b><br>
+                <small>Browser network: {{ browserOnline() ? 'reports online (not proof the server is reachable)' : 'offline' }}<br>
+                  Driver reports waiting on this device: {{ waiting() }}</small></span>
+              <button class="secondary" (click)="switchConnection()">{{ offline() ? 'End simulation' : 'Simulate disconnection' }}</button>
+            </div>
+            <div class="pair">
+              <label>Driver
+                <select (change)="pickDriver($any($event.target).value)">
+                  @for (d of drivers; track d) { <option [selected]="d === driver()">{{ d }}</option> }
+                </select>
+              </label>
+              <label>Delivery
+                <select (change)="driverPick.set($any($event.target).value)">
+                  @for (c of driverList(); track c.delivery.id) {
+                    <option [value]="c.delivery.id" [selected]="c.delivery.id === driverPick()">
+                      {{ c.delivery.id }} · {{ c.delivery.customer }} · {{ label(c) }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+            @let d = driverCase();
+            @if (clearance(d)) {
+              <p class="banner" [class.ok]="d.confirmed && !offline() && browserOnline()">{{ clearance(d) }}
+                @if (offline() || !browserOnline()) { <br><small>You are offline, so this may be out of date.</small> }</p>
+            }
+            @if (d.reason) {
+              <p class="status">Last report: {{ d.reason }} ·
+                <b>{{ reportPending(d) ? 'Saved on this device, not confirmed'
+                  : localMode ? 'Shared in local simulation (no server)' : 'Confirmed by server' }}</b></p>
+            }
+            @if (d.kind !== 'closed') {
+              <h2>What went wrong?</h2>
+              <label>Note (optional, add before tapping a reason)
+                <input #note maxlength="300" placeholder="e.g. Called twice, no answer"></label>
+              <div class="reasons">
+                @for (r of reasons; track r) { <button class="secondary" (click)="submitReport(r, note)">{{ r }}</button> }
+              </div>
+            } @else {
+              <p class="empty">This delivery is closed, so no new report is needed. Choose another delivery.</p>
+            }
+          </section>
+        }
+
+        
+    </details>
+  </div>
+}

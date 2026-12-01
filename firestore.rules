@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /workspaces/{workspaceId} {
+      // Nobody can read, change or list workspaces, so the join key cannot be fetched.
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['owner', 'joinKey'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.joinKey is string
+        && request.resource.data.joinKey.size() >= 64;
+
+      match /members/{userId} {
+        allow get: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['role', 'joinKey'])
+          && request.resource.data.role in ['office', 'driver', 'customer']
+          && request.resource.data.joinKey
+             == get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.joinKey;
+      }
+
+      match /events/{eventId} {
+        function isMember() {
+          return request.auth != null
+            && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+        }
+        function role() {
+          return get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role;
+        }
+        function allowedTypes() {
+          return role() == 'driver' ? ['reported']
+            : role() == 'customer' ? ['seen', 'confirmed']
+            : ['owned', 'planned', 'informed', 'checked', 'flagged', 'resolved'];
+        }
+
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['type', 'deliveryId', 'role', 'at', 'data', 'syncedAt'])
+          && request.resource.data.role == role()
+          && request.resource.data.type in allowedTypes()
+          && request.resource.data.data is map
+          && request.resource.data.data.size() <= 3
+          && request.resource.data.syncedAt == request.time;
+      }
+    }
+  }
+}

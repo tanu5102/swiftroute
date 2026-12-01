@@ -1,0 +1,121 @@
+<ng-template #icon let-name>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons[name]" /></svg>
+</ng-template>
+
+<div class="lp">
+  <header class="lp-bar">
+    <span class="lp-brand"><img src="logo.svg" alt="" width="38" height="38"> SwiftRoute</span>
+    @if (localMode()) { <span class="chip" title="Sync between roles is simulated in this browser">Local demo</span> }
+  </header>
+
+  <section class="lp-hero">
+    <div class="lp-copy">
+      <h1>Every delivery matters.<em>Every customer deserves clarity.</em></h1>
+      <p class="lp-lead">When a delivery goes off plan, SwiftRoute shows what happened, who owns it and whether the customer knows. Solve three real disruptions in a few minutes.</p>
+      <button class="primary big lp-cta" [disabled]="!ready()" (click)="explore.emit()">Explore Live Demo</button>
+      <ul class="lp-facts">
+        <li><b>500</b> deliveries a day</li><li><b>15</b> people</li><li><b>3</b> cities</li><li>All data synthetic</li>
+      </ul>
+    </div>
+
+    @let cur = stories[story()].scenes[scene()];
+    <figure class="lp-stage" [class.good]="story() === 1" [class.still]="!playing()">
+      <div class="lp-toggle" role="group" aria-label="Without and with SwiftRoute">
+        @for (s of stories; track s.label; let i = $index) {
+          <button [class.active]="story() === i" [attr.aria-pressed]="story() === i" (click)="pick(i)">{{ s.label }}</button>
+        }
+      </div>
+      <svg class="lp-map" viewBox="0 0 600 350" role="img" [attr.aria-label]="cur.title">
+        @for (p of paths; track $index; let i = $index) {
+          <path class="link {{ cur.links[i] }}" [attr.d]="p" />
+        }
+        @for (m of mids; track $index; let i = $index) {
+          @if (cur.links[i] === 'broken') {
+            <g class="cut" [attr.transform]="'translate(' + m.x + ' ' + m.y + ')'">
+              <circle r="15" /><path d="M-6 -6 6 6M6 -6-6 6" />
+            </g>
+          }
+        }
+        @if (motion) {
+          @for (p of paths; track $index; let i = $index) {
+            @if (cur.links[i] === 'flow') {
+              <circle class="parcel" r="7"><animateMotion dur="1.8s" repeatCount="indefinite" [attr.path]="p" /></circle>
+            }
+          }
+        }
+        @for (n of nodes; track $index; let i = $index) {
+          <g class="node" [class.on]="cur.on.includes(i)" [attr.transform]="'translate(' + n.x + ' ' + n.y + ')'">
+            <circle class="halo" r="62" /><circle class="disc" r="44" />
+            <path [attr.d]="icons[roles[i].icon]" transform="translate(-22 -22) scale(1.833)" />
+            <text class="name" y="72">{{ roles[i].label }}</text>
+          </g>
+        }
+        @for (t of cur.says; track $index; let i = $index) {
+          @if (t) {
+            <g class="say" [attr.transform]="'translate(' + bubbles[i].x + ' ' + bubbles[i].y + ')'">
+              <rect x="-78" y="-18" width="156" height="36" rx="18" /><text y="6">{{ t }}</text>
+            </g>
+          }
+        }
+      </svg>
+      <figcaption aria-live="polite">{{ cur.title }}</figcaption>
+      <div class="lp-dots">
+        @for (x of stories[story()].scenes; track $index; let i = $index) {
+          <button [class.active]="scene() === i" [attr.aria-label]="'Scene ' + (i + 1)" (click)="pick(story(), i)"></button>
+        }
+        <button class="play" (click)="playing.set(!playing())">{{ playing() ? 'Pause' : 'Play' }}</button>
+      </div>
+    </figure>
+  </section>
+
+  <section class="lp-section" data-reveal>
+    <h2>See it in action</h2>
+    @if (count() > 0) { <p class="muted lp-progress" role="status">{{ count() }} of 3 scenarios completed</p> }
+    <div class="lp-scenarios">
+      @for (s of scenarios; track s.id) {
+        <article class="lp-card {{ s.id }}">
+          <span class="lp-art"><ng-container *ngTemplateOutlet="icon; context: { $implicit: s.icon }" /></span>
+          <h3>{{ s.title }}</h3>
+          <p>{{ s.line }}</p>
+          <button class="secondary" [disabled]="!ready()" (click)="scenario.emit(s.id)">
+            {{ status()[s.id] === 'complete' ? 'Completed. Review outcome' : 'Try this scenario' }}</button>
+        </article>
+      }
+    </div>
+    @if (unlocked()) {
+      <div class="lp-unlock">
+        <p><b>All three scenarios completed.</b> The full dashboard is now unlocked.</p>
+        <button class="primary big" (click)="dashboard.emit()">Explore Full Dashboard</button>
+      </div>
+    }
+  </section>
+
+  <section class="lp-section" data-reveal>
+    <h2>What makes it practical</h2>
+    <ul class="lp-strengths">
+      @for (s of strengths; track s[1]) {
+        <li><span><ng-container *ngTemplateOutlet="icon; context: { $implicit: s[0] }" /></span>{{ s[1] }}</li>
+      }
+    </ul>
+  </section>
+
+  <section class="lp-section lp-more" data-reveal>
+    <details>
+      <summary>Design decisions</summary>
+      <dl>
+        @for (d of decisions; track d[0]) { <dt>{{ d[0] }}</dt><dd>{{ d[1] }}</dd> }
+      </dl>
+    </details>
+    <details>
+      <summary>Known limits</summary>
+      <ul>
+        <li>Rule-based suggestions, not machine learning. No real SMS or email.</li>
+        <li>Roles are demo views in one browser, not real user accounts.</li>
+        <li>Delays are flagged only while the app is open.</li>
+        <li>Event order and times rely on the device clock.</li>
+      </ul>
+    </details>
+  </section>
+
+  <p class="lp-foot">All data is synthetic. {{ localMode() ? 'Local demo mode: sync between roles is simulated in this browser.' : 'Live sync through Firebase.' }}</p>
+</div>

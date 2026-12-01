@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SwiftRoute">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14a37f"/><stop offset="1" stop-color="#07493c"/></linearGradient></defs>
+  <path fill="url(#g)" d="M32 2 58 11v20c0 15-10.500 25.500-26 31C16.500 56.500 6 46 6 31V11Z"/>
+  <path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" d="M20 45h17a7.500 7.500 0 0 0 0-15H27a7.500 7.500 0 0 1 0-15h13"/>
+  <circle cx="20" cy="45" r="5" fill="#fff"/>
+  <circle cx="44" cy="15" r="6" fill="#b9f2dc"/><circle cx="44" cy="15" r="2.200" fill="#07493c"/>
+</svg>
